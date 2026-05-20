@@ -1,0 +1,58 @@
+version: '3.6'
+
+services:
+  # --- HADOOP: Nodo Principal (Almacenamiento) ---
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    restart: always
+    ports:
+      - "9870:9870" # Interfaz web de Hadoop
+      - "9000:9000" # Puerto de conexión HDFS
+    environment:
+      - CLUSTER_NAME=untels_cluster
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+
+  # --- HADOOP: Nodo de Datos ---
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    restart: always
+    depends_on:
+      - namenode
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000"
+      CORE_CONF_fs_defaultFS: "hdfs://namenode:9000"
+    volumes:
+      - hadoop_datanode:/hadoop/dfs/data
+
+  # --- SPARK: Nodo Maestro (Procesamiento) ---
+  spark-master:
+    image: bde2020/spark-master:3.1.2-hadoop3.2
+    container_name: spark-master
+    ports:
+      - "8080:8080" # Interfaz web de Spark Master
+      - "7077:7077" # Puerto de conexión PySpark
+    environment:
+      - INIT_DAEMON_STEP=setup_spark
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+    volumes:
+      - .:/workspace # ¡Importante! Mapea tu carpeta actual
+
+  # --- SPARK: Nodo Trabajador ---
+  spark-worker:
+    image: bde2020/spark-worker:3.1.2-hadoop3.2
+    container_name: spark-worker
+    depends_on:
+      - spark-master
+    ports:
+      - "8081:8081" # Interfaz web del Worker
+    environment:
+      - "SPARK_MASTER=spark://spark-master:7077"
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode:
